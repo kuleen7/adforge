@@ -1,0 +1,54 @@
+# Google Gemini
+google-genai>=1.0.0
+
+# Core orchestration
+langgraph>=0.2.0
+langchain>=0.2.0
+langchain-groq>=0.1.0
+
+# API & Web
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0
+python-multipart>=0.0.9
+httpx>=0.27.0
+aiofiles>=23.2.1
+
+# Web scraping
+beautifulsoup4>=4.12.0
+playwright>=1.44.0
+requests>=2.32.0
+lxml>=5.2.0
+
+# Image generation
+diffusers>=0.29.0
+transformers>=4.41.0
+accelerate>=0.30.0
+torch>=2.3.0
+torchvision>=0.18.0
+xformers>=0.0.26; sys_platform == "linux"
+Pillow>=10.3.0
+safetensors>=0.4.3
+
+# Video generation
+imageio>=2.34.0
+imageio-ffmpeg>=0.5.1
+opencv-python>=4.9.0
+einops>=0.8.0
+
+# Data & validation
+pydantic>=2.7.0
+pydantic-settings>=2.2.0
+
+# Database
+aiosqlite>=0.20.0
+
+# Frontend
+streamlit>=1.35.0
+pandas>=2.2.0
+
+# Utilities
+python-dotenv>=1.0.0
+tenacity>=8.3.0
+rich>=13.7.0
+tqdm>=4.66.0
+numpy>=1.26.0
