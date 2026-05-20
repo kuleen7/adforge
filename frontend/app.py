@@ -419,15 +419,14 @@ def page_inspect_job():
 
 def main():
     st.set_page_config(
-        page_title="AI Creative Pipeline",
+        page_title="AdForge",
         page_icon=None,
         layout="wide",
         initial_sidebar_state="collapsed",
     )
     _inject_css()
 
-    st.markdown("# AI Creative Pipeline")
-    st.caption("Multi-agent ecommerce content generator — LLM: Groq llama-3.3-70b · Images: SDXL · Videos: CogVideoX-2b")
+    st.markdown("# AdForge")
     st.markdown("---")
 
     tab1, tab2, tab3 = st.tabs(["Single URL", "Bulk Upload", "Inspect Job"])
