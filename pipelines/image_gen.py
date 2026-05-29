@@ -1,13 +1,3 @@
-"""
-Image Generation Pipeline
-
-Priority order:
-  1. Google Gemini (gemini-2.0-flash-preview-image-generation) — free via AI Studio
-  2. HuggingFace Inference API — free tier with HF token
-  3. Stability AI REST API     — free credits at platform.stability.ai
-  4. Together AI               — requires deposit
-  5. Local diffusers           — last resort, downloads model on first run
-"""
 from __future__ import annotations
 
 import asyncio
@@ -29,11 +19,6 @@ GOOGLE_API_KEY   = os.getenv("GOOGLE_API_KEY", "")
 STABILITY_KEY    = os.getenv("STABILITY_API_KEY", "")
 HF_API_TOKEN     = os.getenv("HF_API_TOKEN", "")
 
-
-# ---------------------------------------------------------------------------
-# 1. Together AI — FLUX.1-schnell-Free  (zero credits, just needs an account)
-#    Sign up free at: https://api.together.ai
-# ---------------------------------------------------------------------------
 
 def _generate_via_together(prompt: str, seed: int, output_path: Path) -> str:
     import base64
@@ -63,13 +48,8 @@ def _generate_via_together(prompt: str, seed: int, output_path: Path) -> str:
     return str(output_path)
 
 
-# ---------------------------------------------------------------------------
-# 2. Google Gemini / Imagen  (free tier — aistudio.google.com/apikey)
-# ---------------------------------------------------------------------------
-
 def _generate_via_gemini(prompt: str, seed: int, output_path: Path) -> str:
     import base64
-    # gemini-2.0-flash-preview-image-generation is only on v1alpha, not v1beta
     url = (
         "https://generativelanguage.googleapis.com/v1alpha/models/"
         f"gemini-2.0-flash-preview-image-generation:generateContent"
@@ -94,10 +74,6 @@ def _generate_via_gemini(prompt: str, seed: int, output_path: Path) -> str:
     raise RuntimeError("Gemini returned no image in response")
 
 
-# ---------------------------------------------------------------------------
-# HuggingFace Inference API  (free tier — huggingface.co/join)
-# ---------------------------------------------------------------------------
-
 HF_IMAGE_MODEL = os.getenv("HF_IMAGE_MODEL", "stabilityai/stable-diffusion-2-1")
 
 def _generate_via_hf(prompt: str, seed: int, output_path: Path) -> str:
@@ -114,10 +90,6 @@ def _generate_via_hf(prompt: str, seed: int, output_path: Path) -> str:
     img.save(str(output_path), format="PNG")
     return str(output_path)
 
-
-# ---------------------------------------------------------------------------
-# 2. Stability AI  (free credits — sign up at platform.stability.ai)
-# ---------------------------------------------------------------------------
 
 def _generate_via_stability(prompt: str, negative_prompt: str, seed: int, output_path: Path) -> str:
     resp = requests.post(
@@ -143,10 +115,6 @@ def _generate_via_stability(prompt: str, negative_prompt: str, seed: int, output
     return str(output_path)
 
 
-# ---------------------------------------------------------------------------
-# 2. Pollinations.ai  (free, no key — bare endpoint only, no paid params)
-# ---------------------------------------------------------------------------
-
 def _generate_via_pollinations(prompt: str, seed: int, output_path: Path) -> str:
     encoded = urllib.parse.quote(prompt[:500])  # keep URL short
     url = f"https://image.pollinations.ai/prompt/{encoded}?nologo=true&seed={seed % 2**31}"
@@ -157,10 +125,6 @@ def _generate_via_pollinations(prompt: str, seed: int, output_path: Path) -> str
     img.save(str(output_path), format="PNG")
     return str(output_path)
 
-
-# ---------------------------------------------------------------------------
-# 3. Local diffusers  (no internet after first download)
-# ---------------------------------------------------------------------------
 
 _local_pipe = None
 
@@ -212,40 +176,31 @@ def _generate_local(prompt: str, negative_prompt: str, seed: int, output_path: P
     return str(output_path)
 
 
-# ---------------------------------------------------------------------------
-# Unified dispatcher
-# ---------------------------------------------------------------------------
-
 def _generate_single(prompt: str, negative_prompt: str, seed: int, output_path: Path) -> str:
-    # 1. Stability AI — free credits at platform.stability.ai
     if STABILITY_KEY:
         try:
             return _generate_via_stability(prompt, negative_prompt, seed, output_path)
         except Exception as exc:
             print(f"[image_gen] Stability AI failed: {exc}")
 
-    # 2. Google Gemini image generation (preview — may not be available in all regions)
     if GOOGLE_API_KEY:
         try:
             return _generate_via_gemini(prompt, seed, output_path)
         except Exception as exc:
             print(f"[image_gen] Gemini failed: {exc}")
 
-    # 3. HuggingFace Inference API
     if HF_API_TOKEN:
         try:
             return _generate_via_hf(prompt, seed, output_path)
         except Exception as exc:
             print(f"[image_gen] HuggingFace failed: {exc}")
 
-    # 4. Together AI — requires initial deposit
     if TOGETHER_API_KEY:
         try:
             return _generate_via_together(prompt, seed, output_path)
         except Exception as exc:
             print(f"[image_gen] Together AI failed: {exc}")
 
-    # 5. Local — only if explicitly enabled via USE_LOCAL_SD=true (downloads ~4GB)
     if os.getenv("USE_LOCAL_SD", "false").lower() == "true":
         return _generate_local(prompt, negative_prompt, seed, output_path)
 
@@ -262,10 +217,6 @@ def _create_placeholder(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     img.save(str(path))
 
-
-# ---------------------------------------------------------------------------
-# Async entry point
-# ---------------------------------------------------------------------------
 
 async def run_image_generation(state: PipelineState) -> PipelineState:
     if state.error:
