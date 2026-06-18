@@ -18,6 +18,7 @@ TOGETHER_API_KEY = os.getenv("TOGETHER_API_KEY", "")
 GOOGLE_API_KEY   = os.getenv("GOOGLE_API_KEY", "")
 STABILITY_KEY    = os.getenv("STABILITY_API_KEY", "")
 HF_API_TOKEN     = os.getenv("HF_API_TOKEN", "")
+FAL_KEY          = os.getenv("FAL_KEY", "")
 
 
 def _generate_via_together(prompt: str, seed: int, output_path: Path) -> str:
@@ -50,28 +51,24 @@ def _generate_via_together(prompt: str, seed: int, output_path: Path) -> str:
 
 def _generate_via_gemini(prompt: str, seed: int, output_path: Path) -> str:
     import base64
-    url = (
-        "https://generativelanguage.googleapis.com/v1alpha/models/"
-        f"gemini-2.0-flash-preview-image-generation:generateContent"
-        f"?key={GOOGLE_API_KEY}"
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=GOOGLE_API_KEY)
+    response = client.models.generate_content(
+        model="gemini-2.5-flash-image",
+        contents=f"Generate a high-quality marketing product image: {prompt}",
+        config=types.GenerateContentConfig(
+            response_modalities=["IMAGE", "TEXT"],
+        ),
     )
-    payload = {
-        "contents": [{
-            "parts": [{"text": f"Generate a high-quality marketing product image: {prompt}"}]
-        }],
-        "generationConfig": {"responseModalities": ["IMAGE", "TEXT"]},
-    }
-    resp = requests.post(url, json=payload, timeout=90)
-    resp.raise_for_status()
-    data = resp.json()
-    for part in data["candidates"][0]["content"]["parts"]:
-        if "inlineData" in part:
-            img_data = base64.b64decode(part["inlineData"]["data"])
-            img = Image.open(io.BytesIO(img_data)).convert("RGB")
+    for part in response.candidates[0].content.parts:
+        if part.inline_data is not None:
+            img = Image.open(io.BytesIO(part.inline_data.data)).convert("RGB")
             output_path.parent.mkdir(parents=True, exist_ok=True)
             img.save(str(output_path), format="PNG")
             return str(output_path)
-    raise RuntimeError("Gemini returned no image in response")
+    raise RuntimeError("Gemini returned no image")
 
 
 HF_IMAGE_MODEL = os.getenv("HF_IMAGE_MODEL", "stabilityai/stable-diffusion-2-1")
@@ -86,6 +83,71 @@ def _generate_via_hf(prompt: str, seed: int, output_path: Path) -> str:
     )
     resp.raise_for_status()
     img = Image.open(io.BytesIO(resp.content)).convert("RGB")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(str(output_path), format="PNG")
+    return str(output_path)
+
+
+def _generate_via_stablehorde(prompt: str, seed: int, output_path: Path) -> str:
+    import base64, time
+    submit = requests.post(
+        "https://stablehorde.net/api/v2/generate/async",
+        headers={"apikey": "0000000000", "Content-Type": "application/json"},
+        json={
+            "prompt": prompt,
+            "params": {
+                "width": 512, "height": 512,
+                "steps": 20, "seed": str(seed % (2**32)),
+                "n": 1,
+            },
+            "models": ["stable_diffusion"],
+            "r2": False,
+        },
+        timeout=30,
+    )
+    submit.raise_for_status()
+    job_id = submit.json()["id"]
+
+    for _ in range(60):
+        time.sleep(10)
+        check = requests.get(f"https://stablehorde.net/api/v2/generate/check/{job_id}", timeout=10)
+        if check.json().get("done"):
+            break
+
+    result = requests.get(f"https://stablehorde.net/api/v2/generate/status/{job_id}", timeout=30)
+    result.raise_for_status()
+    generations = result.json().get("generations", [])
+    if not generations:
+        raise RuntimeError("StableHorde returned no generations")
+
+    img_data = base64.b64decode(generations[0]["img"])
+    img = Image.open(io.BytesIO(img_data)).convert("RGB")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(str(output_path), format="PNG")
+    return str(output_path)
+
+
+def _generate_via_fal(prompt: str, seed: int, output_path: Path) -> str:
+    resp = requests.post(
+        "https://fal.run/fal-ai/flux/schnell",
+        headers={
+            "Authorization": f"Key {FAL_KEY}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "prompt": prompt,
+            "image_size": "square_hd",
+            "num_inference_steps": 4,
+            "seed": seed % (2**32),
+            "num_images": 1,
+        },
+        timeout=120,
+    )
+    resp.raise_for_status()
+    img_url = resp.json()["images"][0]["url"]
+    img_resp = requests.get(img_url, timeout=60)
+    img_resp.raise_for_status()
+    img = Image.open(io.BytesIO(img_resp.content)).convert("RGB")
     output_path.parent.mkdir(parents=True, exist_ok=True)
     img.save(str(output_path), format="PNG")
     return str(output_path)
@@ -177,17 +239,23 @@ def _generate_local(prompt: str, negative_prompt: str, seed: int, output_path: P
 
 
 def _generate_single(prompt: str, negative_prompt: str, seed: int, output_path: Path) -> str:
+    if GOOGLE_API_KEY:
+        try:
+            return _generate_via_gemini(prompt, seed, output_path)
+        except Exception as exc:
+            print(f"[image_gen] Gemini/Imagen failed: {exc}")
+
     if STABILITY_KEY:
         try:
             return _generate_via_stability(prompt, negative_prompt, seed, output_path)
         except Exception as exc:
             print(f"[image_gen] Stability AI failed: {exc}")
 
-    if GOOGLE_API_KEY:
+    if FAL_KEY:
         try:
-            return _generate_via_gemini(prompt, seed, output_path)
+            return _generate_via_fal(prompt, seed, output_path)
         except Exception as exc:
-            print(f"[image_gen] Gemini failed: {exc}")
+            print(f"[image_gen] Fal.ai failed: {exc}")
 
     if HF_API_TOKEN:
         try:
@@ -201,13 +269,22 @@ def _generate_single(prompt: str, negative_prompt: str, seed: int, output_path: 
         except Exception as exc:
             print(f"[image_gen] Together AI failed: {exc}")
 
+    try:
+        print(f"[image_gen] Trying Pollinations (free, no key)...")
+        return _generate_via_pollinations(prompt, seed, output_path)
+    except Exception as exc:
+        print(f"[image_gen] Pollinations failed: {exc}")
+
+    try:
+        print(f"[image_gen] Trying StableHorde (free, slow)...")
+        return _generate_via_stablehorde(prompt, seed, output_path)
+    except Exception as exc:
+        print(f"[image_gen] StableHorde failed: {exc}")
+
     if os.getenv("USE_LOCAL_SD", "false").lower() == "true":
         return _generate_local(prompt, negative_prompt, seed, output_path)
 
-    raise RuntimeError(
-        "No image API available. Add STABILITY_API_KEY to .env — "
-        "free credits at platform.stability.ai"
-    )
+    raise RuntimeError("All image APIs exhausted. StableHorde is free but may be slow — check your internet connection.")
 
 
 def _create_placeholder(path: Path) -> None:

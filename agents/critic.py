@@ -67,7 +67,7 @@ def _video_heuristics(path: str) -> dict:
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
 def _call_groq(product_context: str, prompt_used: str, metadata: dict, asset_type: str) -> dict:
     llm = ChatGroq(
-        model="llama-3.3-70b-versatile",
+        model="llama-3.1-8b-instant",
         api_key=GROQ_API_KEY,
         temperature=0.1,
         max_tokens=500,

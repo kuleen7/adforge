@@ -111,7 +111,7 @@ def _is_js_first(url: str) -> bool:
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
 def _call_groq(page_text: str, url: str) -> dict[str, Any]:
     llm = ChatGroq(
-        model="llama-3.3-70b-versatile",
+        model="llama-3.1-8b-instant",
         api_key=GROQ_API_KEY,
         temperature=0.2,
         max_tokens=1500,

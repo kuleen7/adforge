@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 from typing import Literal
 
 from langgraph.graph import StateGraph, END, START
@@ -42,21 +41,18 @@ async def _parallel_gen_node(state: dict) -> dict:
     except Exception:
         pass
 
-    image_state, video_state = await asyncio.gather(
-        run_image_generation(pipeline_state),
-        run_video_generation(pipeline_state),
-    )
-
+    image_state = await run_image_generation(pipeline_state)
     pipeline_state.image_paths = image_state.image_paths
-    pipeline_state.video_paths = video_state.video_paths
-
     if image_state.error and not pipeline_state.error:
         pipeline_state.error = image_state.error
+
+    pipeline_state_with_images = PipelineState(**pipeline_state.model_dump())
+    video_state = await run_video_generation(pipeline_state_with_images)
+    pipeline_state.video_paths = video_state.video_paths
     if video_state.error and not pipeline_state.error:
         pipeline_state.error = video_state.error
 
     return pipeline_state.model_dump()
-
 
 def _should_regenerate(state: dict) -> Literal["regenerate", "finish"]:
     ps = PipelineState(**state)
@@ -100,16 +96,13 @@ def _build_graph() -> CompiledStateGraph:
 
     return graph.compile()
 
-
 _graph: CompiledStateGraph | None = None
-
 
 def _get_graph() -> CompiledStateGraph:
     global _graph
     if _graph is None:
         _graph = _build_graph()
     return _graph
-
 
 async def run_pipeline(job_id: str, url: str) -> PipelineState:
     initial_state = PipelineState(job_id=job_id, url=url)

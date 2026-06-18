@@ -44,7 +44,7 @@ No markdown fences. No extra text. Valid JSON only."""
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
 def _call_groq(strategy_summary: str) -> dict:
     llm = ChatGroq(
-        model="llama-3.3-70b-versatile",
+        model="llama-3.1-8b-instant",
         api_key=GROQ_API_KEY,
         temperature=0.8,
         max_tokens=3000,
